@@ -20,6 +20,8 @@ function chimSettingsPresetDefaultGlobalSettings(): array
         'FEATURES@MEMORY_EMBEDDING@ENABLED' => true,
         'AUTOFILL_CUSTOM_PROFILES' => true,
         'BGL_TRIGGER_HOURS' => 24,
+        'BGL_AUTO_ENROLL_ENABLED' => false,
+        'BGL_AUTO_ENROLL_EVENT_THRESHOLD' => 200,
         'CHIM_AI_QUEST_PROGRESSION' => false,
         'DETECT_MAGIC_EVENT' => true,
         'GROUND_ITEMS_DESCRIPTIONS_ONLY' => false,
@@ -30,6 +32,7 @@ function chimSettingsPresetDefaultGlobalSettings(): array
         'POWER_AWARENESS_ENABLED' => false,
         'CHIM_ITEM_PICKUP_EVENTLOG_MIN_VALUE' => 500,
         'PROMPT_TIMESTAMP' => false,
+        'PROMPT_TIMESTAMP_EXACT' => false,
         'COMPACT_CHAT_ENABLED' => true,
     ] + chimSettingsPresetConnectorAvailability(true);
 }
@@ -41,6 +44,7 @@ function chimSettingsPresetConnectorAvailability(bool $available): array
         'PLAYER_RESPEECH' => $available,
         'CORE_CONNECTOR_SUMMARY_ENABLED' => $available,
         'CORE_CONNECTOR_MEDIUMTERM_ENABLED' => $available,
+        'CORE_CONNECTOR_DECISION_ENABLED' => $available,
         'SCENE_CLASSIFIER_ENABLED' => $available,
         'CORE_CONNECTOR_PROFILES_ENABLED' => $available,
         'CORE_CONNECTOR_DIRECTOR_ENABLED' => $available,
@@ -267,6 +271,7 @@ function chimSettingsPresetBuiltIns(): array
                     'POWER_AWARENESS_ENABLED' => false,
                     'CHIM_ITEM_PICKUP_EVENTLOG_MIN_VALUE' => 1000,
                     'PROMPT_TIMESTAMP' => false,
+                    'PROMPT_TIMESTAMP_EXACT' => false,
                     'COMPACT_CHAT_ENABLED' => true,
                     'PLAYER_RESPEECH' => true,
                     'CORE_CONNECTOR_DIRECTOR_ENABLED' => true,
@@ -1034,6 +1039,10 @@ function chimSettingsPresetApply(string $presetId, bool $manageTransaction = tru
     }
     try {
         $settings = chimSettingsPresetNormalizeSettings((array)($snapshot['global_settings'] ?? []));
+        // Presets saved before the Decision Connector existed must not enable a remote decision model.
+        if (!array_key_exists('CORE_CONNECTOR_DECISION_ENABLED', $settings) && ($settings['SCENE_CLASSIFIER_ENABLED'] ?? '') === 'false') {
+            $settings['CORE_CONNECTOR_DECISION_ENABLED'] = 'false';
+        }
         $settingsUpdated = 0;
         foreach ($settings as $name => $value) {
             if (!chimSetGeneralSetting($name, $value)) {

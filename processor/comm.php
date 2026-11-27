@@ -8,6 +8,19 @@ require_once($GLOBALS["ENGINE_PATH"] . "/lib/core/game_plugins.php");
 require_once($GLOBALS["ENGINE_PATH"] . "/lib/background_life_encounters.php");
 
 $MUST_END = false;
+if (($gameRequest[0] ?? '') === 'chatnf_interact_reaction') {
+    require_once $GLOBALS['ENGINE_PATH'].'/lib/item_interaction.php';
+    $context=chimInteractClaimReaction((string)($gameRequest[3] ?? ''),(string)$GLOBALS['HERIKA_NAME']);
+    if (!$context) {
+        $MUST_END=true;
+        return;
+    }
+    $GLOBALS['CHIM_INTERACT_REACTION']=$context;
+    $gameRequest[3]=$context['target'].' responds after the narrated interaction with '.$context['player'].'.';
+    $GLOBALS['FUNCTIONS_ARE_ENABLED']=false;
+    return;
+}
+
 if (($gameRequest[0] ?? '') === 'util_npc_schedule') {
     require_once $GLOBALS['ENGINE_PATH'] . '/lib/core/npc_schedules.php';
     chimScheduleReply((string)($gameRequest[3] ?? ''));
@@ -230,7 +243,15 @@ if ($gameRequest[0] == "init") { // Reset responses if init sent (Think about th
     /* Restore NPCs state */
 
     $npcMaster = new NpcMaster();
-    $npcMaster->restoreNPC($gameRequest[2]);
+    // Restoring an older save replays persisted relationships, rather than changing them anew.
+    if ($db->execQuery("SELECT set_config('chim.relationship_eventlog_suspended','on',false)") === false) {
+        throw new RuntimeException('Could not suspend relationship audit during save restoration');
+    }
+    try {
+        $npcMaster->restoreNPC($gameRequest[2]);
+    } finally {
+        $db->execQuery("SELECT set_config('chim.relationship_eventlog_suspended','off',false)");
+    }
     Logger::trace("POST INIT PROCESSING " . (time() - $now));
 
     // RELATIONSHIP SYSTEM: Clear async queues on game load (Paradox Prevention)
@@ -661,6 +682,20 @@ if ($gameRequest[0] == "wipe") { // Reset reponses if init sent (Think about thi
         $speechListener = isset($speech["listener"]) ? trim((string) $speech["listener"]) : "";
         $speechUtteranceId = isset($speech["utterance_id"]) ? trim((string) $speech["utterance_id"]) : "";
         chimSpeechTrace('client_acknowledged', [], $speechUtteranceId);
+        // Individual Interact chunks are not separate history events or full-scene completion.
+        if (preg_match('/^interact-[a-f0-9]{32}-[0-9]+$/D', $speechUtteranceId)) {
+            $MUST_END=true;
+            return;
+        }
+        // Interact already recorded the physical outcome. Correlate delivery exactly rather than
+        // matching this Narrator line against unrelated recent chat or adding another history entry.
+        if (preg_match('/^interact-[a-f0-9]{32}$/D', $speechUtteranceId)) {
+            $utterance=$db->escape($speechUtteranceId);
+            $db->query("UPDATE eventlog SET delivery_state='spoken' WHERE type='infoaction' AND utterance_id='{$utterance}'");
+            $MUST_END=true;
+            return;
+        }
+
         $audiblePeople = [];
         if (isset($speech["companions"]) && is_array($speech["companions"])) {
             foreach ($speech["companions"] as $companionName) {
@@ -973,6 +1008,15 @@ if ($gameRequest[0] == "wipe") { // Reset reponses if init sent (Think about thi
                         }
                         $db->update("eventlog", "delivery_state='spoken'", "rowid={$rowIdToUpdate} AND {$nonAbortedChatStateSql}");
                     }
+
+                    // A delivered reply to the player is the only automatic enrollment check.
+                    if ($isNpcReplyToPlayer && chimGetBackgroundLifeAutoEnrollEnabled()) {
+                        try {
+                            chimBglMaybeAutoEnroll($db, $speechSpeaker, $speechGamets);
+                        } catch (Throwable $e) {
+                            Logger::warn("[BGL] Automatic enrollment check failed for {$speechSpeaker}: " . $e->getMessage());
+                        }
+                    }
                 }
             } elseif (!empty($matchedUtteranceRowIds)) {
                 foreach ($matchedUtteranceRowIds as $matchedRowId) {
@@ -1105,13 +1149,19 @@ if ($gameRequest[0] == "wipe") { // Reset reponses if init sent (Think about thi
     $playerMenuLine = extractPlayerMenuDialogueLine($gameRequest[3] ?? "");
 
     if ($playerMenuLine !== "") {
-        $cachePath = playerMenuTtsCachePath($playerMenuLine);
-        $cacheExists = file_exists($cachePath);
+        // player_tts.php voices oversized lines as bounded segments, each with its own cache file.
+        $playerMenuSegments = chimSplitSpeechSegments($playerMenuLine);
+        $cacheExists = true;
+        foreach ($playerMenuSegments as $playerMenuSegment) {
+            $cacheExists = $cacheExists && file_exists(playerMenuTtsCachePath($playerMenuSegment));
+        }
         $shouldWriteOutput = ($gameRequest[0] == "player_menu_tts_play");
 
         if ($cacheExists) {
             if ($shouldWriteOutput) {
-                emitPlayerMenuScriptQueueLine($playerMenuLine);
+                foreach ($playerMenuSegments as $playerMenuSegment) {
+                    emitPlayerMenuScriptQueueLine($playerMenuSegment);
+                }
             }
         } else {
             $originalRequestText = $gameRequest[3];
@@ -1134,8 +1184,11 @@ if ($gameRequest[0] == "wipe") { // Reset reponses if init sent (Think about thi
 
                 require(__DIR__ . DIRECTORY_SEPARATOR . "player_tts.php");
 
-                if ($shouldWriteOutput && file_exists($cachePath)) {
-                    emitPlayerMenuScriptQueueLine($playerMenuLine);
+                $voicedSegments = array_filter($playerMenuSegments, fn($segment) => file_exists(playerMenuTtsCachePath($segment)));
+                if ($shouldWriteOutput && count($voicedSegments) === count($playerMenuSegments)) {
+                    foreach ($playerMenuSegments as $playerMenuSegment) {
+                        emitPlayerMenuScriptQueueLine($playerMenuSegment);
+                    }
                 }
             } finally {
                 $gameRequest[3] = $originalRequestText;
@@ -2003,24 +2056,32 @@ if ($gameRequest[0] == "wipe") { // Reset reponses if init sent (Think about thi
 
     if ($currentNpcData) {
         $enabled = strpos($gameRequest[0], "enable_bg") === 0;
-        $extendedData = $npcMaster->getExtendedData($currentNpcData);
-        $extendedData['background_life_enabled'] = $enabled;
-        $currentNpcData = $npcMaster->setExtendedData($currentNpcData, $extendedData);
-        if ($refId !== '') {
-            $currentNpcData['refid'] = $refId;
-        }
+        try {
+            chimBglSetEnabled($npcMaster, $currentNpcData, $enabled);
 
-        if ($enabled) {
-            $metadata = $npcMaster->getMetadata($currentNpcData);
-            $metadata['low_process_actors'] = [];
-            $currentNpcData = $npcMaster->setMetadata($currentNpcData, $metadata);
-        }
+            // Update only the remaining fields so the enrollment merge is not overwritten.
+            $remainingUpdate = ['id' => $currentNpcData['id']];
+            if ($refId !== '') {
+                $currentNpcData['refid'] = $refId;
+                $remainingUpdate['refid'] = $refId;
+            }
 
-        $npcMaster->updateByArray($currentNpcData);
-        Logger::info(
-            "Background Life " . ($enabled ? "enabled" : "disabled") .
-            " for {$currentNpcData['npc_name']} ({$currentNpcData['refid']})"
-        );
+            if ($enabled) {
+                $metadata = $npcMaster->getMetadata($currentNpcData);
+                $metadata['low_process_actors'] = [];
+                $remainingUpdate['metadata'] = json_encode($metadata);
+            }
+
+            if (count($remainingUpdate) > 1) {
+                $npcMaster->updateByArray($remainingUpdate);
+            }
+            Logger::info(
+                "Background Life " . ($enabled ? "enabled" : "disabled") .
+                " for {$currentNpcData['npc_name']} ({$currentNpcData['refid']})"
+            );
+        } catch (Throwable $e) {
+            Logger::error("Background Life toggle failed for {$currentNpcData['npc_name']}: " . $e->getMessage());
+        }
     } else {
         Logger::warn("Background Life target not found: {$npcName}/{$refId}");
     }

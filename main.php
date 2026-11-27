@@ -296,6 +296,11 @@ if (in_array($gameRequest[0],["inputtext","inputtext_s","ginputtext","ginputtext
     error_log($cleaned_player_dialogue);
     if (strpos($gameRequest[3],"**")===0 || strpos($cleaned_player_dialogue,"**")===0 ) {
         // If player speech starts with **
+        if (strpos($cleaned_player_dialogue,"***")===0 || strpos($cleaned_player_dialogue,"**(*")===0) {
+            // *** will be a shortcut of **(translate)
+            $cleaned_player_dialogue = str_replace('***','**((translate) ',$cleaned_player_dialogue).")";
+            $cleaned_player_dialogue = str_replace('**(*','**((translate) ',$cleaned_player_dialogue).")";
+        }
         error_log("Overwritting user prompt $cleaned_player_dialogue");
 
         //$newSpeech=file_get_contents(getBaseUrlForSpeech()."/HerikaServer/player_rewrite.php?speech=".urlencode($cleaned_player_dialogue));
@@ -958,24 +963,8 @@ if ($gameRequest[0] == "npcspellcast") {
     // Handle npcspellcast events based on DETECT_MAGIC_EVENT setting
     if (isset($GLOBALS["DETECT_MAGIC_EVENT"]) && $GLOBALS["DETECT_MAGIC_EVENT"]) {
         $gameRequest[3] = isset($gameRequest[3]) ? $gameRequest[3] : "";
-        
-        // Check blacklist if configured
-        $shouldLog = true;
-        if (isset($GLOBALS["MAGIC_EVENT_BLACKLIST"]) && !empty($GLOBALS["MAGIC_EVENT_BLACKLIST"])) {
-            $blacklistedEvents = array_map('trim', explode(',', strtolower($GLOBALS["MAGIC_EVENT_BLACKLIST"])));
-            $eventData = strtolower($gameRequest[3]);
-            
-            foreach ($blacklistedEvents as $blacklistedEvent) {
-                if (!empty($blacklistedEvent) && strpos($eventData, $blacklistedEvent) !== false) {
-                    $shouldLog = false;
-                    break;
-                }
-            }
-        }
-        
-        if ($shouldLog) {
-            logEvent($gameRequest);
-        }
+        // logEvent applies MAGIC_EVENT_BLACKLIST.
+        logEvent($gameRequest);
     }
     terminate(); // Always exit, whether logged or not
 }
@@ -2825,6 +2814,11 @@ if (!$outputWasValid) {
     if (isset($GLOBALS["LLM_RETRY_FNCT"]) && empty($GLOBALS['CHIM_PROVIDER_RECOVERY_HANDLED'])) {
         $GLOBALS["LLM_RETRY_FNCT"]();
     }
+}
+
+// Let Traditional Quests judge the whole streamed reply if a chunk deferred it; failed or superseded replies are dropped.
+if (function_exists('chimQuestEngineEndLiveDialogueTurn')) {
+    chimQuestEngineEndLiveDialogueTurn($outputWasValid);
 }
 
 

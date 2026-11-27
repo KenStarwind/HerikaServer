@@ -63,6 +63,9 @@ function chimPrismaGlobalSettingsSections(): array
             ['name' => 'AUTOFILL_CUSTOM_PROFILES', 'type' => 'boolean'],
             ['name' => 'AUTOFILL_CUSTOM_PROFILES_TRIGGER', 'type' => 'integer', 'min' => 10, 'max' => 100],
             ['name' => 'BGL_TRIGGER_HOURS', 'type' => 'number', 'min' => 1, 'max' => 720, 'step' => 0.1, 'default' => 24],
+            ['name' => 'BGL_AUTO_ENROLL_ENABLED', 'label' => 'Background Life Auto Enrollment', 'type' => 'boolean', 'default' => false],
+            ['name' => 'BGL_AUTO_ENROLL_EVENT_THRESHOLD', 'label' => 'Background Life Enrollment Events', 'type' => 'integer',
+                'min' => 1, 'max' => 5000, 'default' => 200],
             // Stored as text; 'format' makes every save path validate it as a real date/time.
             ['name' => 'SKYRIM_START_DATE', 'label' => 'Skyrim Start Date', 'type' => 'string', 'format' => 'skyrim_datetime',
                 'default' => '0201-08-17 00:00:00', 'placeholder' => '0201-08-17 00:00:00'],
@@ -77,7 +80,9 @@ function chimPrismaGlobalSettingsSections(): array
             ['name' => 'CHIM_PLAYER_ONLY_QUEST_ADVANCEMENT', 'type' => 'boolean'],
         ],
         // Each connector is followed by the boolean that makes its tasks available. Scene
-        // Classifier and Relationship Management reuse their existing settings.
+        // Classifier (Legacy) and Relationship Management reuse their existing settings. An
+        // enabled Decision Connector replaces Scene Classifier (Legacy). STT Targeting and Scene Classifier
+        // are independent Decision Connector task switches; Scene Classifier off never falls back to the legacy one.
         'Global Connectors' => [
             ['name' => 'CORE_CONNECTOR_PLAYER', 'type' => 'foreign:core_llm_connector:id:label'],
             ['name' => 'PLAYER_RESPEECH', 'type' => 'boolean', 'default' => true],
@@ -85,6 +90,11 @@ function chimPrismaGlobalSettingsSections(): array
             ['name' => 'CORE_CONNECTOR_SUMMARY_ENABLED', 'type' => 'boolean', 'default' => true],
             ['name' => 'CORE_CONNECTOR_MEDIUMTERM', 'type' => 'foreign:core_llm_connector:id:label'],
             ['name' => 'CORE_CONNECTOR_MEDIUMTERM_ENABLED', 'type' => 'boolean', 'default' => true],
+            ['name' => 'CORE_CONNECTOR_DECISION', 'type' => 'foreign:core_llm_connector:id:label'],
+            ['name' => 'CORE_CONNECTOR_DECISION_ENABLED', 'type' => 'boolean', 'default' => true],
+            ['name' => 'STT_TARGETING_ENABLED', 'type' => 'boolean', 'default' => true],
+            ['name' => 'DECISION_SCENE_CLASSIFIER_ENABLED', 'type' => 'boolean', 'default' => true],
+            ['name' => 'DECISION_QUEST_INTENT_ENABLED', 'type' => 'boolean', 'default' => false],
             ['name' => 'CORE_CONNECTOR_SCENECLASSIFIER', 'type' => 'foreign:core_llm_connector:id:label'],
             ['name' => 'SCENE_CLASSIFIER_ENABLED', 'type' => 'boolean', 'default' => true],
             ['name' => 'CORE_CONNECTOR_PROFILES', 'type' => 'foreign:core_llm_connector:id:label'],
@@ -110,6 +120,7 @@ function chimPrismaGlobalSettingsSections(): array
             ['name' => 'POWER_AWARENESS_ENABLED', 'type' => 'boolean'],
             ['name' => 'CHIM_ITEM_PICKUP_EVENTLOG_MIN_VALUE', 'type' => 'integer', 'min' => 0],
             ['name' => 'PROMPT_TIMESTAMP', 'type' => 'boolean'],
+            ['name' => 'PROMPT_TIMESTAMP_EXACT', 'label' => 'Exact Timestamps (Beta)', 'type' => 'boolean', 'default' => false],
         ],
         'Context Selections' => [
             ['name' => 'MAGIC_EVENT_BLACKLIST', 'type' => 'longstring'],

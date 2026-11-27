@@ -63,6 +63,7 @@ if (!function_exists('chimGlobalLlmConnectorAvailabilityMap')) {
             'CORE_CONNECTOR_PLAYER' => 'PLAYER_RESPEECH',
             'CORE_CONNECTOR_SUMMARY' => 'CORE_CONNECTOR_SUMMARY_ENABLED',
             'CORE_CONNECTOR_MEDIUMTERM' => 'CORE_CONNECTOR_MEDIUMTERM_ENABLED',
+            'CORE_CONNECTOR_DECISION' => 'CORE_CONNECTOR_DECISION_ENABLED',
             'CORE_CONNECTOR_SCENECLASSIFIER' => 'SCENE_CLASSIFIER_ENABLED',
             'CORE_CONNECTOR_PROFILES' => 'CORE_CONNECTOR_PROFILES_ENABLED',
             'CORE_CONNECTOR_DIRECTOR' => 'CORE_CONNECTOR_DIRECTOR_ENABLED',
@@ -86,6 +87,38 @@ if (!function_exists('chimIsGlobalLlmConnectorEnabled')) {
         $value = function_exists('chimReadLegacyGlobalValue')
             ? chimReadLegacyGlobalValue($toggleField, true)
             : ($GLOBALS[$toggleField] ?? true);
+
+        if (is_string($value)) {
+            return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
+        }
+
+        return (bool)$value;
+    }
+}
+
+if (!function_exists('chimIsDecisionSceneClassifierEnabled')) {
+    /** Scene Classifier task switch for the Decision Connector; a missing setting means on. */
+    function chimIsDecisionSceneClassifierEnabled(): bool
+    {
+        $value = function_exists('chimReadLegacyGlobalValue')
+            ? chimReadLegacyGlobalValue('DECISION_SCENE_CLASSIFIER_ENABLED', true)
+            : ($GLOBALS['DECISION_SCENE_CLASSIFIER_ENABLED'] ?? true);
+
+        if (is_string($value)) {
+            return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
+        }
+
+        return (bool)$value;
+    }
+}
+
+if (!function_exists('chimIsDecisionQuestIntentEnabled')) {
+    /** Quest Dialogue Intent task switch for the Decision Connector; a missing setting means off. */
+    function chimIsDecisionQuestIntentEnabled(): bool
+    {
+        $value = function_exists('chimReadLegacyGlobalValue')
+            ? chimReadLegacyGlobalValue('DECISION_QUEST_INTENT_ENABLED', false)
+            : ($GLOBALS['DECISION_QUEST_INTENT_ENABLED'] ?? false);
 
         if (is_string($value)) {
             return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
@@ -221,6 +254,29 @@ if (!function_exists('chimGetBackgroundLifeTriggerHours')) {
     }
 }
 
+if (!function_exists('chimNormalizeBackgroundLifeAutoEnrollThreshold')) {
+    function chimNormalizeBackgroundLifeAutoEnrollThreshold($events, int $default = 200): int
+    {
+        $value = is_numeric($events) ? (int)round((float)$events) : $default;
+        return max(1, min(5000, $value));
+    }
+}
+
+if (!function_exists('chimGetBackgroundLifeAutoEnrollEnabled')) {
+    // Read the already-loaded global so the disabled default adds no database work.
+    function chimGetBackgroundLifeAutoEnrollEnabled(): bool
+    {
+        return filter_var($GLOBALS['BGL_AUTO_ENROLL_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+}
+
+if (!function_exists('chimGetBackgroundLifeAutoEnrollThreshold')) {
+    function chimGetBackgroundLifeAutoEnrollThreshold(int $default = 200): int
+    {
+        return chimNormalizeBackgroundLifeAutoEnrollThreshold($GLOBALS['BGL_AUTO_ENROLL_EVENT_THRESHOLD'] ?? $default, $default);
+    }
+}
+
 if (!function_exists('chimGetManagedGeneralSettingIds')) {
     function chimGetManagedGeneralSettingIds(): array
     {
@@ -229,6 +285,8 @@ if (!function_exists('chimGetManagedGeneralSettingIds')) {
             'AUTOFILL_CUSTOM_PROFILES',
             'AUTOFILL_CUSTOM_PROFILES_TRIGGER',
             'BGL_TRIGGER_HOURS',
+            'BGL_AUTO_ENROLL_ENABLED',
+            'BGL_AUTO_ENROLL_EVENT_THRESHOLD',
             'VISUAL_CONTEXT_SCENE_TTL_MINUTES',
             'VISUAL_CONTEXT_PROMPT_MAX_CHARS',
             'SKYRIM_START_DATE',
@@ -264,6 +322,7 @@ if (!function_exists('chimGetManagedGeneralSettingIds')) {
             'CHIM_AI_QUEST_PROGRESSION',
             'CHIM_PLAYER_ONLY_QUEST_ADVANCEMENT',
             'PROMPT_TIMESTAMP',
+            'PROMPT_TIMESTAMP_EXACT',
             'COMPACT_CHAT_ENABLED',
             'PROMPT_CONTEXT_OPTIONS',
             'RECHAT_MODE',
@@ -272,6 +331,11 @@ if (!function_exists('chimGetManagedGeneralSettingIds')) {
             'CORE_CONNECTOR_PLAYER',
             'CORE_CONNECTOR_SUMMARY',
             'CORE_CONNECTOR_MEDIUMTERM',
+            'CORE_CONNECTOR_DECISION',
+            'CORE_CONNECTOR_DECISION_ENABLED',
+            'STT_TARGETING_ENABLED',
+            'DECISION_SCENE_CLASSIFIER_ENABLED',
+            'DECISION_QUEST_INTENT_ENABLED',
             'CORE_CONNECTOR_SCENECLASSIFIER',
             'CORE_CONNECTOR_PROFILES',
             'CORE_CONNECTOR_DIRECTOR',
@@ -365,8 +429,13 @@ if (!function_exists('chimPrettySettingLabel')) {
             'CORE_CONNECTOR_PLAYER' => 'Player Respeech',
             'CORE_CONNECTOR_SUMMARY' => 'Summaries',
             'CORE_CONNECTOR_MEDIUMTERM' => 'Background & Memory Tasks',
-            'CORE_CONNECTOR_SCENECLASSIFIER' => 'Scene Classifier',
-            'SCENE_CLASSIFIER_ENABLED' => 'Scene Classifier',
+            'CORE_CONNECTOR_DECISION' => 'Decision Connector',
+            'CORE_CONNECTOR_DECISION_ENABLED' => 'Decision Connector Available',
+            'STT_TARGETING_ENABLED' => 'STT Targeting',
+            'DECISION_SCENE_CLASSIFIER_ENABLED' => 'Scene Classifier',
+            'DECISION_QUEST_INTENT_ENABLED' => 'Quest Dialogue Intent',
+            'CORE_CONNECTOR_SCENECLASSIFIER' => 'Scene Classifier (Legacy)',
+            'SCENE_CLASSIFIER_ENABLED' => 'Scene Classifier (Legacy)',
             'CORE_CONNECTOR_PROFILES' => 'Profile Tasks',
             'CORE_CONNECTOR_QUEST_CREATION' => 'Quest Creation Connector',
             'CORE_CONNECTOR_QUEST_ENGINE' => 'Quest Engine Connector',
@@ -374,6 +443,7 @@ if (!function_exists('chimPrettySettingLabel')) {
             'CORE_CONNECTOR_QUEST_ENGINE_ENABLED' => 'Quest Engine Connector Available',
             'CORE_CONNECTOR_DIRECTOR' => 'Director Mode',
             'CORE_CONNECTOR_OGHMA_CUSTOM' => 'Oghma Connector',
+            'PROMPT_TIMESTAMP_EXACT' => 'Exact Timestamps (Beta)',
             'PLAYER_RESPEECH' => 'Player Respeech Available',
             'CORE_CONNECTOR_SUMMARY_ENABLED' => 'Summaries Available',
             'CORE_CONNECTOR_MEDIUMTERM_ENABLED' => 'Background & Memory Tasks Available',
@@ -395,6 +465,8 @@ if (!function_exists('chimPrettySettingLabel')) {
             'ENFORCE_STRICT_RECHAT_RESPONSE' => 'Strict Rechat Targeting',
             'SHORTER_NEARBY_ITEM_LIST' => 'Shorter Nearby Item List',
             'BGL_TRIGGER_HOURS' => 'Background Life Trigger Time',
+            'BGL_AUTO_ENROLL_ENABLED' => 'Background Life Auto Enrollment',
+            'BGL_AUTO_ENROLL_EVENT_THRESHOLD' => 'Background Life Enrollment Events',
             'GLOBAL_STT_CONNECTOR_ID' => 'Speech To Text Connector',
             'GLOBAL_ITT_CONNECTOR_ID' => 'Image To Text Connector',
             'CHIM_AI_QUEST_PROGRESSION' => 'AI Quest Progression (Beta)',
