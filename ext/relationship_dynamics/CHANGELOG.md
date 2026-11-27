@@ -3,6 +3,12 @@
 Conceptual notes per version. Tags live on Ken's fork (KenStarwind/HerikaServer) as `reldyn-vX.Y`.
 Design authority: D:\docs\relationship-dynamics-mdd.md + D:\docs\reldyn-design-decisions-2026-09-23.md.
 
+## reldyn-v0.28 — on CHIM 3.5.1
+RelDyn now sits on CHIM's 3.5.1 stable release (HerikaServer `aiagent` 37b9ec9f) instead of the 3.4.2 unstable line.
+Nothing about how characters feel changed: the upstream merge was clean and the six marked hooks in core read the same
+against 3.5.1. It pairs with AIAgent 3.5.1 built from the official 3.5.1 source plus the survival reporter
+(KenStarwind/CHIM branch `reldyn-3.5.1`) and the unchanged blush bridge scripts.
+
 ## reldyn-v0.27 — scripted scenes feed the evaluator
 Voiced follower banter and quest scenes that the game overhears (CHIM stores them as background dialogue) now reach
 RelDyn's evaluation as context. They show up marked as scene lines: a few of the latest from the last couple of game
